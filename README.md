@@ -4,7 +4,7 @@ A free, open-source Paper plugin prototype for preparing an ItemsAdder Java reso
 
 ## Current status: early prototype
 
-Version 0.1.1 reads a Java resource-pack ZIP, extracts PNG textures under Java's `assets/<namespace>/textures/` layout, writes a Bedrock `manifest.json`, creates a texture index, and exports:
+The current build reads a Java resource-pack ZIP, extracts PNG textures under Java's `assets/<namespace>/textures/` layout, writes a Bedrock `manifest.json`, creates a texture index, and exports Java cuboid model geometry as Bedrock `.geo.json` files under `models/entity/<namespace>/`. Geometry conversion includes element dimensions, per-element rotation pivots, and face UV rectangles.
 
 `plugins/Geyser-Spigot/packs/itemsadder-bedrock.mcpack`
 
@@ -16,7 +16,7 @@ Unsafe archive entries are skipped and summarized in the report instead of produ
 
 ## Important limitations
 
-This is **not yet a complete Java-to-Bedrock converter**. This version does not convert Java 3D model geometry, attachables, custom item definitions, Java font providers/glyphs, or Geyser custom-item mappings. Copying a PNG and listing it in an atlas does not make it a working Bedrock custom item by itself. Rank glyphs rendered through ItemsAdder font images need a separate Bedrock UI/font implementation and are not automatically converted.
+This is **not yet a complete Java-to-Bedrock converter**. Generated geometry is an intermediate asset and is not automatically connected to Bedrock items. Parent-based generated item models, Java texture-variable alias resolution (for example `ia:52`), Bedrock attachables, custom item definitions, Java font providers/glyphs, and Geyser custom-item mappings are not yet converted. UV orientation and model transforms should be validated in a Bedrock client before production use. Rank glyphs rendered through ItemsAdder font images need a separate Bedrock UI/font implementation.
 
 Do not deploy this prototype as a finished production pack. Review the conversion report and test with a Bedrock client.
 
