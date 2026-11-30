@@ -161,8 +161,7 @@ final class PackConverter {
         for (String path : textures) {
             if (!path.toLowerCase(Locale.ROOT).endsWith(".png")) continue;
             JsonObject item = new JsonObject();
-            item.addProperty("name", "iac:" + path.substring(0, path.length() - 4).replace('/', '.'));
-            item.addProperty("path", "textures/" + path);
+            item.addProperty("textures", "textures/" + path);
             entries.add("iac:" + path.substring(0, path.length() - 4).replace('/', '.'), item);
         }
         textureData.add("texture_data", entries);
