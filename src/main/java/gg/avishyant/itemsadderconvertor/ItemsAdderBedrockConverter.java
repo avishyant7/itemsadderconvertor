@@ -27,7 +27,8 @@ public final class ItemsAdderBedrockConverter extends JavaPlugin {
             sender.sendMessage("§6ItemsAdder Bedrock Converter");
             sender.sendMessage("§e/iac convert [path-to-java-pack.zip]");
             sender.sendMessage("§7Default input: plugins/ItemsAdder/output/generated.zip");
-            sender.sendMessage("§7Output: plugins/Geyser/packs/itemsadder-bedrock.mcpack");
+            sender.sendMessage("§7Pack output: plugins/Geyser-Spigot/packs/itemsadder-bedrock.mcpack");
+            sender.sendMessage("§7Report: plugins/Geyser-Spigot/packs/conversion-report.txt");
             return true;
         }
         if (!args[0].equalsIgnoreCase("convert")) {
@@ -43,7 +44,7 @@ public final class ItemsAdderBedrockConverter extends JavaPlugin {
             return true;
         }
 
-        sender.sendMessage("§eStarting pack analysis and Bedrock texture-pack export...");
+        sender.sendMessage("§eStarting pack analysis and Bedrock texture export...");
         CompletableFuture.runAsync(() -> {
             try {
                 PackConverter.ConversionResult result = converter.convert(input);
@@ -51,7 +52,8 @@ public final class ItemsAdderBedrockConverter extends JavaPlugin {
                     sender.sendMessage("§aPack export finished: §f" + result.output().getPath());
                     sender.sendMessage("§7Textures copied: §f" + result.textureCount()
                             + " §7| Java models requiring conversion: §f" + result.modelCount());
-                    sender.sendMessage("§eThis build exports textures and a Bedrock manifest. Java 3D geometry, font glyphs and Geyser item mappings are not converted yet; see conversion-report.txt.");
+                    sender.sendMessage("§7Report saved to: §fplugins/Geyser-Spigot/packs/conversion-report.txt");
+                    sender.sendMessage("§eJava model geometry, font glyphs and Geyser item mappings are not converted yet.");
                 });
             } catch (Exception exception) {
                 getLogger().severe("Pack conversion failed: " + exception.getMessage());
