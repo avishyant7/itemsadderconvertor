@@ -35,6 +35,7 @@ final class PackConverter {
 
         int textures = 0;
         int models = 0;
+        int geometries = 0;
         int unsafeEntries = 0;
         List<String> unsafeSamples = new ArrayList<>();
         List<String> report = new ArrayList<>();
@@ -88,7 +89,18 @@ final class PackConverter {
                 }
                 if (name.contains("/models/") && name.endsWith(".json")) {
                     models++;
-                    report.add("Java model needs Bedrock geometry conversion: " + name);
+                    String modelPath = name.substring(0, name.toLowerCase(Locale.ROOT).indexOf("/models/"));
+                    String modelNamespace = modelPath.substring(modelPath.lastIndexOf('/') + 1);
+                    String modelRelativePath = name.substring(name.indexOf("/models/") + "/models/".length());
+                    if (!modelNamespace.equals("minecraft") && !modelNamespace.equals("_iainternal")) {
+                        try {
+                            if (convertJavaModel(target, bedrockRoot, modelNamespace, modelRelativePath, report)) {
+                                geometries++;
+                            }
+                        } catch (Exception modelError) {
+                            report.add("Model conversion failed: " + name + " | " + modelError.getMessage());
+                        }
+                    }
                 }
                 if (name.contains("/font/") && name.endsWith(".json")) {
                     report.add("Java font definition needs Bedrock glyph conversion: " + name);
@@ -107,7 +119,8 @@ final class PackConverter {
         report.add(0, "ItemsAdder Bedrock Converter 0.1.1");
         report.add("Textures exported: " + textures);
         report.add("Java model JSON files found: " + models);
-        report.add("This build exports textures and a Bedrock manifest. It does not yet translate Java model geometry, Java font providers/glyphs, item definitions, or Geyser custom-item mappings.");
+        report.add("Bedrock geometry files generated: " + geometries);
+        report.add("Geometry conversion supports Java cuboid elements and per-element rotations. Parent-based generated item models, texture alias resolution, attachables, item definitions, font glyphs and Geyser custom-item mappings still require separate conversion.");
         Path reportPath = bedrockRoot.resolve("conversion-report.txt");
         Files.write(reportPath, report, StandardCharsets.UTF_8);
 
@@ -116,7 +129,132 @@ final class PackConverter {
         Files.copy(reportPath, geyserPacks.toPath().resolve("conversion-report.txt"),
                 StandardCopyOption.REPLACE_EXISTING);
         deleteTree(work);
-        return new ConversionResult(output, textures, models);
+        return new ConversionResult(output, textures, models, geometries);
+    }
+
+    private static boolean convertJavaModel(Path source, Path bedrockRoot, String namespace,
+                                            String relativeModelPath, List<String> report) throws Exception {
+        JsonObject javaModel;
+        try (Reader reader = Files.newBufferedReader(source, StandardCharsets.UTF_8)) {
+            javaModel = com.google.gson.JsonParser.parseReader(reader).getAsJsonObject();
+        }
+        if (!javaModel.has("elements") || !javaModel.get("elements").isJsonArray()
+                || javaModel.getAsJsonArray("elements").isEmpty()) {
+            report.add("No cuboid geometry exported (parent/generated model): " + namespace + "/" + relativeModelPath);
+            return false;
+        }
+
+        int textureWidth = 16;
+        int textureHeight = 16;
+        if (javaModel.has("texture_size") && javaModel.get("texture_size").isJsonArray()) {
+            JsonArray size = javaModel.getAsJsonArray("texture_size");
+            if (size.size() >= 2) {
+                textureWidth = Math.max(1, size.get(0).getAsInt());
+                textureHeight = Math.max(1, size.get(1).getAsInt());
+            }
+        }
+
+        JsonArray cubes = new JsonArray();
+        JsonArray elements = javaModel.getAsJsonArray("elements");
+        for (int i = 0; i < elements.size(); i++) {
+            JsonObject element = elements.get(i).getAsJsonObject();
+            JsonArray from = element.getAsJsonArray("from");
+            JsonArray to = element.getAsJsonArray("to");
+            if (from == null || to == null || from.size() < 3 || to.size() < 3) continue;
+
+            double fx = from.get(0).getAsDouble();
+            double fy = from.get(1).getAsDouble();
+            double fz = from.get(2).getAsDouble();
+            double tx = to.get(0).getAsDouble();
+            double ty = to.get(1).getAsDouble();
+            double tz = to.get(2).getAsDouble();
+
+            JsonObject cube = new JsonObject();
+            cube.add("origin", vector(fx - 8.0, fy, fz - 8.0));
+            cube.add("size", vector(tx - fx, ty - fy, tz - fz));
+
+            if (element.has("rotation")) {
+                JsonObject javaRotation = element.getAsJsonObject("rotation");
+                String axis = javaRotation.has("axis") ? javaRotation.get("axis").getAsString() : "y";
+                double angle = javaRotation.has("angle") ? javaRotation.get("angle").getAsDouble() : 0.0;
+                cube.add("rotation", vector(axis.equals("x") ? angle : 0.0,
+                        axis.equals("y") ? angle : 0.0, axis.equals("z") ? angle : 0.0));
+                JsonArray javaOrigin = javaRotation.getAsJsonArray("origin");
+                if (javaOrigin != null && javaOrigin.size() >= 3) {
+                    cube.add("pivot", vector(javaOrigin.get(0).getAsDouble() - 8.0,
+                            javaOrigin.get(1).getAsDouble(), javaOrigin.get(2).getAsDouble() - 8.0));
+                }
+            }
+
+            JsonObject faceUvs = new JsonObject();
+            if (element.has("faces") && element.get("faces").isJsonObject()) {
+                JsonObject faces = element.getAsJsonObject("faces");
+                for (Map.Entry<String, com.google.gson.JsonElement> faceEntry : faces.entrySet()) {
+                    if (!faceEntry.getValue().isJsonObject()) continue;
+                    JsonObject face = faceEntry.getValue().getAsJsonObject();
+                    if (!face.has("uv") || !face.get("uv").isJsonArray()) continue;
+                    JsonArray uv = face.getAsJsonArray("uv");
+                    if (uv.size() < 4) continue;
+                    double u1 = uv.get(0).getAsDouble();
+                    double v1 = uv.get(1).getAsDouble();
+                    double u2 = uv.get(2).getAsDouble();
+                    double v2 = uv.get(3).getAsDouble();
+                    JsonObject faceUv = new JsonObject();
+                    faceUv.add("uv", vector(Math.min(u1, u2), Math.min(v1, v2)));
+                    faceUv.add("uv_size", vector(Math.abs(u2 - u1), Math.abs(v2 - v1)));
+                    faceUvs.add(faceEntry.getKey(), faceUv);
+                }
+            }
+            if (faceUvs.size() > 0) cube.add("uv", faceUvs);
+            cubes.add(cube);
+        }
+
+        if (cubes.isEmpty()) return false;
+        String modelName = relativeModelPath.replace('\\', '/').replaceAll("\\.json$", "");
+        String identifier = "geometry.iac." + namespace.replaceAll("[^a-zA-Z0-9_]", "_")
+                + "." + modelName.replace('/', '.').replaceAll("[^a-zA-Z0-9_.]", "_");
+        JsonObject description = new JsonObject();
+        description.addProperty("identifier", identifier);
+        description.addProperty("texture_width", textureWidth);
+        description.addProperty("texture_height", textureHeight);
+        description.addProperty("visible_bounds_width", 4.0);
+        description.addProperty("visible_bounds_height", 4.0);
+        description.add("visible_bounds_offset", vector(0, 1, 0));
+
+        JsonObject bone = new JsonObject();
+        bone.addProperty("name", "root");
+        bone.add("pivot", vector(0, 0, 0));
+        bone.add("cubes", cubes);
+        JsonArray bones = new JsonArray();
+        bones.add(bone);
+
+        JsonObject geometry = new JsonObject();
+        geometry.addProperty("format_version", "1.12.0");
+        JsonObject geometryEntry = new JsonObject();
+        geometryEntry.add("description", description);
+        geometryEntry.add("bones", bones);
+        JsonArray geometryList = new JsonArray();
+        geometryList.add(geometryEntry);
+        geometry.add("minecraft:geometry", geometryList);
+
+        Path output = bedrockRoot.resolve("models/entity").resolve(namespace)
+                .resolve(modelName + ".geo.json").normalize();
+        Path modelRoot = bedrockRoot.resolve("models/entity").normalize();
+        if (!output.startsWith(modelRoot)) throw new IOException("Invalid model output path");
+        Files.createDirectories(output.getParent());
+        Files.writeString(output, new GsonBuilder().setPrettyPrinting().create().toJson(geometry),
+                StandardCharsets.UTF_8);
+        report.add("Bedrock geometry exported: " + namespace + "/" + modelName
+                + " | cubes: " + cubes.size() + " | identifier: " + identifier);
+        return true;
+    }
+
+    private static JsonArray vector(double x, double y, double z) {
+        JsonArray result = new JsonArray();
+        result.add(x);
+        result.add(y);
+        result.add(z);
+        return result;
     }
 
     private static long copyLimited(InputStream input, Path target) throws IOException {
@@ -201,5 +339,5 @@ final class PackConverter {
         }
     }
 
-    record ConversionResult(File output, int textureCount, int modelCount) {}
+    record ConversionResult(File output, int textureCount, int modelCount, int geometryCount) {}
 }
