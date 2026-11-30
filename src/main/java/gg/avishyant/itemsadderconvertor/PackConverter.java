@@ -40,10 +40,11 @@ final class PackConverter {
         List<String> report = new ArrayList<>();
         Map<String, String> textureNames = new TreeMap<>();
 
-        try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(new FileInputStream(input)))) {
-            ZipEntry entry;
+        try (ZipFile zip = new ZipFile(input)) {
+            Enumeration<? extends ZipEntry> archiveEntries = zip.entries();
             int entries = 0;
-            while ((entry = zip.getNextEntry()) != null) {
+            while (archiveEntries.hasMoreElements()) {
+                ZipEntry entry = archiveEntries.nextElement();
                 if (++entries > MAX_ENTRIES) throw new IOException("ZIP contains too many entries");
                 if (entry.isDirectory()) continue;
 
@@ -60,7 +61,9 @@ final class PackConverter {
                     continue;
                 }
                 Files.createDirectories(target.getParent());
-                copyLimited(zip, target);
+                try (InputStream entryInput = zip.getInputStream(entry)) {
+                    copyLimited(entryInput, target);
+                }
 
                 String normalized = "/" + name;
                 int assetsAt = normalized.indexOf("/assets/");
