@@ -200,8 +200,8 @@ final class PackConverter {
                     double u2 = uv.get(2).getAsDouble();
                     double v2 = uv.get(3).getAsDouble();
                     JsonObject faceUv = new JsonObject();
-                    faceUv.add("uv", vector(Math.min(u1, u2), Math.min(v1, v2)));
-                    faceUv.add("uv_size", vector(Math.abs(u2 - u1), Math.abs(v2 - v1)));
+                    faceUv.add("uv", vector2(Math.min(u1, u2), Math.min(v1, v2)));
+                    faceUv.add("uv_size", vector2(Math.abs(u2 - u1), Math.abs(v2 - v1)));
                     faceUvs.add(faceEntry.getKey(), faceUv);
                 }
             }
@@ -247,6 +247,13 @@ final class PackConverter {
         report.add("Bedrock geometry exported: " + namespace + "/" + modelName
                 + " | cubes: " + cubes.size() + " | identifier: " + identifier);
         return true;
+    }
+
+    private static JsonArray vector2(double x, double y) {
+        JsonArray result = new JsonArray();
+        result.add(x);
+        result.add(y);
+        return result;
     }
 
     private static JsonArray vector(double x, double y, double z) {
