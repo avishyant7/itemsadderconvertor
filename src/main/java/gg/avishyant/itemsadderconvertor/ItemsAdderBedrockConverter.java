@@ -51,9 +51,10 @@ public final class ItemsAdderBedrockConverter extends JavaPlugin {
                 getServer().getScheduler().runTask(this, () -> {
                     sender.sendMessage("§aPack export finished: §f" + result.output().getPath());
                     sender.sendMessage("§7Textures copied: §f" + result.textureCount()
-                            + " §7| Java models requiring conversion: §f" + result.modelCount());
+                            + " §7| Java models scanned: §f" + result.modelCount());
+                    sender.sendMessage("§7Bedrock geometry files generated: §f" + result.geometryCount());
                     sender.sendMessage("§7Report saved to: §fplugins/Geyser-Spigot/packs/conversion-report.txt");
-                    sender.sendMessage("§eJava model geometry, font glyphs and Geyser item mappings are not converted yet.");
+                    sender.sendMessage("§eTexture bindings, attachables, font glyphs and Geyser item mappings still need conversion.");
                 });
             } catch (Exception exception) {
                 getLogger().severe("Pack conversion failed: " + exception.getMessage());
