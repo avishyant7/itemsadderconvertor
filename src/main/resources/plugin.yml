@@ -1,0 +1,15 @@
+name: ItemsAdderBedrockConverter
+version: 0.1.0
+main: gg.avishyant.itemsadderconvertor.ItemsAdderBedrockConverter
+api-version: '1.21'
+author: Avishyant
+description: Builds a Bedrock resource-pack draft from an ItemsAdder Java pack.
+commands:
+  iac:
+    description: ItemsAdder Bedrock Converter
+    usage: /iac <convert|help>
+    permission: iac.admin
+permissions:
+  iac.admin:
+    description: Allows resource-pack conversion
+    default: op
