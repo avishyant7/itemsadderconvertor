@@ -15,6 +15,7 @@ import java.util.zip.*;
 final class PackConverter {
     private static final long MAX_ENTRY_SIZE = 64L * 1024 * 1024;
     private static final int MAX_ENTRIES = 20000;
+    private static final int MAX_UNSAFE_SAMPLES = 10;
     private final JavaPlugin plugin;
 
     PackConverter(JavaPlugin plugin) {
@@ -22,9 +23,9 @@ final class PackConverter {
     }
 
     ConversionResult convert(File input) throws Exception {
-        File geyserPacks = new File(plugin.getServer().getPluginsFolder(), "Geyser/packs");
+        File geyserPacks = new File(plugin.getServer().getPluginsFolder(), "Geyser-Spigot/packs");
         if (!geyserPacks.exists() && !geyserPacks.mkdirs()) {
-            throw new IOException("Could not create Geyser/packs");
+            throw new IOException("Could not create Geyser-Spigot/packs");
         }
 
         Path work = plugin.getDataFolder().toPath().resolve("work-" + UUID.randomUUID());
@@ -34,6 +35,8 @@ final class PackConverter {
 
         int textures = 0;
         int models = 0;
+        int unsafeEntries = 0;
+        List<String> unsafeSamples = new ArrayList<>();
         List<String> report = new ArrayList<>();
         Map<String, String> textureNames = new TreeMap<>();
 
@@ -46,17 +49,18 @@ final class PackConverter {
 
                 String name = entry.getName().replace('\\', '/');
                 if (name.startsWith("/") || name.contains("../") || name.equals("..")) {
-                    report.add("Skipped unsafe path: " + name);
+                    unsafeEntries++;
+                    if (unsafeSamples.size() < MAX_UNSAFE_SAMPLES) unsafeSamples.add(name);
                     continue;
                 }
                 Path target = work.resolve(name).normalize();
                 if (!target.startsWith(work)) {
-                    report.add("Skipped path outside archive root: " + name);
+                    unsafeEntries++;
+                    if (unsafeSamples.size() < MAX_UNSAFE_SAMPLES) unsafeSamples.add(name);
                     continue;
                 }
                 Files.createDirectories(target.getParent());
-                long copied = copyLimited(zip, target);
-                if (copied > MAX_ENTRY_SIZE) throw new IOException("Entry too large: " + name);
+                copyLimited(zip, target);
 
                 String normalized = "/" + name;
                 int assetsAt = normalized.indexOf("/assets/");
@@ -89,16 +93,25 @@ final class PackConverter {
             }
         }
 
+        if (unsafeEntries > 0) {
+            report.add("Unsafe archive entries skipped: " + unsafeEntries);
+            for (String sample : unsafeSamples) report.add("Unsafe entry sample: " + sample);
+            if (unsafeEntries > unsafeSamples.size()) report.add("Additional unsafe entry names omitted.");
+        }
+
         writeManifest(bedrockRoot);
         writeTextureIndex(bedrockRoot, textureNames.keySet());
-        report.add(0, "ItemsAdder Bedrock Converter 0.1.0");
+        report.add(0, "ItemsAdder Bedrock Converter 0.1.1");
         report.add("Textures exported: " + textures);
         report.add("Java model JSON files found: " + models);
-        report.add("This initial build does not translate Java model geometry, Java font providers/glyphs, item definitions, or Geyser custom-item mappings.");
-        Files.write(bedrockRoot.resolve("conversion-report.txt"), report, StandardCharsets.UTF_8);
+        report.add("This build exports textures and a Bedrock manifest. It does not yet translate Java model geometry, Java font providers/glyphs, item definitions, or Geyser custom-item mappings.");
+        Path reportPath = bedrockRoot.resolve("conversion-report.txt");
+        Files.write(reportPath, report, StandardCharsets.UTF_8);
 
         File output = new File(geyserPacks, "itemsadder-bedrock.mcpack");
         zipDirectory(bedrockRoot, output.toPath());
+        Files.copy(reportPath, geyserPacks.toPath().resolve("conversion-report.txt"),
+                StandardCopyOption.REPLACE_EXISTING);
         deleteTree(work);
         return new ConversionResult(output, textures, models);
     }
@@ -144,13 +157,13 @@ final class PackConverter {
         JsonObject textureData = new JsonObject();
         textureData.addProperty("resource_pack_name", "itemsadder_converted");
         textureData.addProperty("texture_name", "atlas.items");
-        JsonArray entries = new JsonArray();
+        JsonObject entries = new JsonObject();
         for (String path : textures) {
             if (!path.toLowerCase(Locale.ROOT).endsWith(".png")) continue;
             JsonObject item = new JsonObject();
             item.addProperty("name", "iac:" + path.substring(0, path.length() - 4).replace('/', '.'));
             item.addProperty("path", "textures/" + path);
-            entries.add(item);
+            entries.add("iac:" + path.substring(0, path.length() - 4).replace('/', '.'), item);
         }
         textureData.add("texture_data", entries);
         Files.createDirectories(root.resolve("textures"));
